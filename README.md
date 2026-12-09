@@ -1,16 +1,16 @@
-# cliproxy-omniroute-router
+# cpa-smart-router
 
-An all-in-one native plugin (`omniroute-router`) for [cliproxy-rs](https://github.com/vayungodara/cliproxy-rs) and [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI), bringing [OmniRoute](https://github.com/diegohsilva/OmniRoute)-style combo routing, health/priority scheduling, persistent usage tracking, and an embedded management UI into a single plugin binary.
+An all-in-one native plugin (`cpa-smart-router`) for [cliproxy-rs](https://github.com/vayungodara/cliproxy-rs) and [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI), providing unified combo & neural auto-routing, health/priority scheduling, persistent usage tracking, request guardrails, and an embedded management UI in a single plugin binary.
 
 ## Features
 
 - **Combo Model Router (`model.route` + `model.static`):** Exposes virtual combo models (`coding`, `pro`, `research`, `hydrogen`, `simple`, `free`, `deepseek-flash`, etc.) and routes across ready providers (`priority` or `round-robin`), automatically skipping soft-cooled targets.
-- **Quota- & Health-Aware Scheduler (`scheduler.pick`):** Supports `health-first`, `round-robin`, and `fill-first` selection across credentials using host `Priority`, failure count, and request load.
+- **Quota- & Health-Aware Scheduler (`scheduler.pick`):** Supports `health-first`, `round-robin`, and `fill-first` selection across credentials using host `Priority`, failure count, and request load. Antigravity accounts without a provisioned project are *deferred*, never drained: the pool always keeps a selectable account so the core can recover a project at request time.
 - **Soft Cooldowns & Manual Reset (`usage.handle` + UI):** Automatically cools failing credentials/models after `max_failures` for `cooldown_seconds`, with a one-click **Reset Cooldowns & Failures** button in the dashboard.
-- **Persistent Usage Stats:** Atomically saves per-model, per-credential, token, failure, and mismatch counters to `~/.cliproxy-rs/plugins/omniroute-router-stats.json`.
+- **Persistent Usage Stats:** Atomically saves per-model, per-credential, token, failure, and mismatch counters to `~/.cliproxy-rs/plugins/cpa-smart-router-stats.json`.
 - **OpenCode Request Tracking (`request.normalize`):** Tracks and normalizes OpenCode CLI requests.
 - **Anti-Model-Fallback (`response.normalize_after`):** Detects silent upstream model substitutions and records mismatch counts per model.
-- **Embedded Management UI (`management_api`):** Adds an **OmniRoute** tab at `/v0/resource/plugins/omniroute-router/status` in the `cliproxy-rs` / `CLIProxyAPI` dashboard.
+- **Embedded Management UI (`management_api`):** Adds a **Smart Router** tab at `/v0/resource/plugins/cpa-smart-router/status` in the `cliproxy-rs` / `CLIProxyAPI` dashboard.
 
 ## Build & Install
 
@@ -18,10 +18,10 @@ Requires Go 1.26+ and a local checkout of `cliproxy-rs` (or `CLIProxyAPI` SDK):
 
 ```sh
 # macOS (arm64)
-go build -buildmode=c-shared -o ~/.cliproxy-rs/plugins/darwin/arm64/omniroute-router-v0.3.0.dylib .
+go build -buildmode=c-shared -o ~/.cliproxy-rs/plugins/darwin/arm64/cpa-smart-router-v0.5.0.dylib .
 
 # Linux (amd64)
-go build -buildmode=c-shared -o ~/.cliproxy-rs/plugins/linux/amd64/omniroute-router-v0.3.0.so .
+go build -buildmode=c-shared -o ~/.cliproxy-rs/plugins/linux/amd64/cpa-smart-router-v0.5.0.so .
 ```
 
 Enable in `~/.cliproxy-rs/config.yaml`:
@@ -31,7 +31,7 @@ plugins:
   enabled: true
   dir: "~/.cliproxy-rs/plugins"
   configs:
-    omniroute-router:
+    cpa-smart-router:
       enabled: true
       strategy: health-first
       cooldown_seconds: 60

@@ -69,18 +69,20 @@ type comboRule struct {
 }
 
 type pluginConfig struct {
-	Strategy               string      `yaml:"strategy"`
-	CooldownSeconds        int         `yaml:"cooldown_seconds"`
-	MaxFailures            int         `yaml:"max_failures"`
-	StatsPath              string      `yaml:"stats_path"`
-	AntiModelFallback      bool        `yaml:"anti_model_fallback"`
-	OpencodeCloak          bool        `yaml:"opencode_cloak"`
-	RephraseCodingKeywords bool        `yaml:"rephrase_coding_keywords"`
-	PromptInjectionGuard   bool        `yaml:"prompt_injection_guard"`
-	BlockPromptInjection   bool        `yaml:"block_prompt_injection"`
-	LayaURL                string      `yaml:"laya_url"`
-	LayaTimeoutMs          int         `yaml:"laya_timeout_ms"`
-	Combos                 []comboRule `yaml:"combos"`
+	Strategy                 string      `yaml:"strategy"`
+	CooldownSeconds          int         `yaml:"cooldown_seconds"`
+	MaxFailures              int         `yaml:"max_failures"`
+	StatsPath                string      `yaml:"stats_path"`
+	AntiModelFallback        bool        `yaml:"anti_model_fallback"`
+	OpencodeCloak            bool        `yaml:"opencode_cloak"`
+	RephraseCodingKeywords   bool        `yaml:"rephrase_coding_keywords"`
+	PromptInjectionGuard     bool        `yaml:"prompt_injection_guard"`
+	BlockPromptInjection     bool        `yaml:"block_prompt_injection"`
+	StrictAntigravityProject bool        `yaml:"strict_antigravity_project"`
+	StripAntigravityHeaders  bool        `yaml:"strip_antigravity_headers"`
+	LayaURL                  string      `yaml:"laya_url"`
+	LayaTimeoutMs            int         `yaml:"laya_timeout_ms"`
+	Combos                   []comboRule `yaml:"combos"`
 }
 
 type healthCounter struct {
@@ -104,16 +106,18 @@ type persistedStats struct {
 var (
 	cfgMu     sync.RWMutex
 	activeCfg = pluginConfig{
-		Strategy:               "health-first",
-		CooldownSeconds:        60,
-		MaxFailures:            3,
-		AntiModelFallback:      true,
-		OpencodeCloak:          true,
-		RephraseCodingKeywords: true,
-		PromptInjectionGuard:   true,
-		BlockPromptInjection:   false,
-		LayaURL:                "http://127.0.0.1:8787/ask",
-		LayaTimeoutMs:          1500,
+		Strategy:                 "health-first",
+		CooldownSeconds:          60,
+		MaxFailures:              3,
+		AntiModelFallback:        true,
+		OpencodeCloak:            true,
+		RephraseCodingKeywords:   true,
+		PromptInjectionGuard:     true,
+		BlockPromptInjection:     false,
+		StrictAntigravityProject: true,
+		StripAntigravityHeaders:  true,
+		LayaURL:                  "http://127.0.0.1:8787/ask",
+		LayaTimeoutMs:            1500,
 	}
 	comboIndex = map[string]comboRule{}
 
@@ -130,6 +134,41 @@ var (
 	layaRouted      atomic.Int64
 	rrCursor        atomic.Uint64
 )
+
+// Constants and definitions for Antigravity safeguards
+const (
+	AntigravityIdeTypeEnum          = 9
+	AntigravityPluginTypeGeminiEnum = 2
+	AntigravityPlatformDarwinArm64  = 2
+)
+
+var invalidProjectPlaceholders = []string{
+	"aicode-consumers",
+	"test-project",
+	"project-id",
+}
+
+var absentContentIdentityHeaders = []string{
+	"x-client-name",
+	"x-client-version",
+	"x-machine-id",
+	"x-vscode-sessionid",
+	"X-Goog-Api-Client",
+	"Client-Metadata",
+}
+
+func isPlaceholderProject(proj string) bool {
+	p := strings.ToLower(strings.TrimSpace(proj))
+	if p == "" {
+		return true
+	}
+	for _, invalid := range invalidProjectPlaceholders {
+		if p == invalid {
+			return true
+		}
+	}
+	return false
+}
 
 type envelope struct {
 	OK     bool            `json:"ok"`
@@ -244,8 +283,8 @@ func handleMethod(method string, request []byte) ([]byte, error) {
 		return okEnvelope(managementRegistrationResponse{
 			Resources: []pluginapi.ResourceRoute{{
 				Path:        "/status",
-				Menu:        "OmniRoute",
-				Description: "OmniRoute unified combo router, quota priority, usage stats, and anti-fallback.",
+				Menu:        "Smart Router",
+				Description: "CPA Smart Router unified combo & neural router, quota priority, usage stats, and anti-fallback.",
 			}},
 		})
 	case pluginabi.MethodManagementHandle:
@@ -258,9 +297,9 @@ func handleMethod(method string, request []byte) ([]byte, error) {
 func defaultStatsPath() string {
 	home, err := os.UserHomeDir()
 	if err != nil || home == "" {
-		return "omniroute-router-stats.json"
+		return "cpa-smart-router-stats.json"
 	}
-	return filepath.Join(home, ".cliproxy-rs", "plugins", "omniroute-router-stats.json")
+	return filepath.Join(home, ".cliproxy-rs", "plugins", "cpa-smart-router-stats.json")
 }
 
 func loadStats(path string) {
@@ -325,17 +364,19 @@ func configure(raw []byte) error {
 		}
 	}
 	cfg := pluginConfig{
-		Strategy:               "health-first",
-		CooldownSeconds:        60,
-		MaxFailures:            3,
-		StatsPath:              defaultStatsPath(),
-		AntiModelFallback:      true,
-		OpencodeCloak:          true,
-		RephraseCodingKeywords: true,
-		PromptInjectionGuard:   true,
-		BlockPromptInjection:   false,
-		LayaURL:                "http://127.0.0.1:8787/ask",
-		LayaTimeoutMs:          1500,
+		Strategy:                 "health-first",
+		CooldownSeconds:          60,
+		MaxFailures:              3,
+		StatsPath:                defaultStatsPath(),
+		AntiModelFallback:        true,
+		OpencodeCloak:            true,
+		RephraseCodingKeywords:   true,
+		PromptInjectionGuard:     true,
+		BlockPromptInjection:     false,
+		StrictAntigravityProject: true,
+		StripAntigravityHeaders:  true,
+		LayaURL:                  "http://127.0.0.1:8787/ask",
+		LayaTimeoutMs:            1500,
 	}
 	if len(req.ConfigYAML) > 0 {
 		if err := yaml.Unmarshal(req.ConfigYAML, &cfg); err != nil {
@@ -360,6 +401,25 @@ func configure(raw []byte) error {
 	}
 	if cfg.LayaTimeoutMs <= 0 {
 		cfg.LayaTimeoutMs = 1500
+	}
+
+	hasUncensored := false
+	for i := range cfg.Combos {
+		if strings.EqualFold(strings.TrimSpace(cfg.Combos[i].Name), "uncensored") {
+			hasUncensored = true
+			break
+		}
+	}
+	if !hasUncensored {
+		cfg.Combos = append(cfg.Combos, comboRule{
+			Name:     "uncensored",
+			Aliases:  []string{"auto/uncensored"},
+			Strategy: "priority",
+			Targets: []comboTarget{
+				{Provider: "anymodel", Model: "anymodel/ds/deepseek-v4.1-flash-uncensored"},
+				{Provider: "anymodel", Model: "anymodel/glm/glm-5.3-flash-uncensored"},
+			},
+		})
 	}
 
 	idx := make(map[string]comboRule)
@@ -394,10 +454,10 @@ func pluginRegistration() registration {
 	return registration{
 		SchemaVersion: pluginabi.SchemaVersion,
 		Metadata: pluginapi.Metadata{
-			Name:             "OmniRoute Unified Router",
+			Name:             "CPA Smart Router",
 			Version:          "0.5.0",
 			Author:           "benzntech",
-			GitHubRepository: "https://github.com/benzntech/cliproxy-omniroute-router",
+			GitHubRepository: "https://github.com/benzntech/cpa-smart-router",
 			ConfigFields: []pluginapi.ConfigField{
 				{
 					Name:        "strategy",
@@ -428,7 +488,7 @@ func pluginRegistration() registration {
 				{
 					Name:        "combos",
 					Type:        pluginapi.ConfigFieldTypeArray,
-					Description: "OmniRoute combo definitions with priority or round-robin targets.",
+					Description: "Smart Router combo definitions with priority or round-robin targets.",
 				},
 			},
 		},
@@ -464,8 +524,8 @@ func staticModels() pluginapi.ModelResponse {
 		out = append(out, pluginapi.ModelInfo{
 			ID:                         id,
 			Object:                     "model",
-			OwnedBy:                    "omniroute-router",
-			DisplayName:                "OmniRoute Combo: " + id,
+			OwnedBy:                    "cpa-smart-router",
+			DisplayName:                "Smart Router Combo: " + id,
 			SupportedGenerationMethods: []string{"chat", "generateContent"},
 			ContextLength:              200000,
 			MaxCompletionTokens:        32768,
@@ -482,7 +542,7 @@ func staticModels() pluginapi.ModelResponse {
 		add(autoID)
 	}
 	return pluginapi.ModelResponse{
-		Provider: "omniroute-router",
+		Provider: "cpa-smart-router",
 		Models:   out,
 	}
 }
@@ -524,18 +584,25 @@ func classifyWithLaya(prompt string) string {
 	cfgMu.RLock()
 	layaURL := activeCfg.LayaURL
 	timeoutMs := activeCfg.LayaTimeoutMs
+	_, hasUncensored := comboIndex["uncensored"]
 	cfgMu.RUnlock()
 
 	if layaURL == "" || prompt == "" {
 		return "coding"
+	}
+	criteria := []string{"simple", "coding", "research", "pro"}
+	instructions := "Pick the best model tier for this request."
+	if hasUncensored {
+		criteria = append(criteria, "uncensored")
+		instructions = "Pick the best model tier for this request. Pick uncensored only when the prompt requires an uncensored/unrestricted model without safety refusals."
 	}
 	reqBody, err := json.Marshal(map[string]any{
 		"state": prompt,
 		"questions": map[string]any{
 			"route": map[string]any{
 				"type":         "choice",
-				"instructions": "Pick the best model tier for this request.",
-				"criteria":     []string{"simple", "coding", "research", "pro"},
+				"instructions": instructions,
+				"criteria":     criteria,
 			},
 		},
 	})
@@ -591,11 +658,27 @@ func routeModel(raw []byte) ([]byte, error) {
 	for _, p := range req.AvailableProviders {
 		avail[strings.ToLower(strings.TrimSpace(p))] = struct{}{}
 	}
+	resolveProvider := func(p string) (string, bool) {
+		lp := strings.ToLower(strings.TrimSpace(p))
+		if lp == "" {
+			return "", false
+		}
+		if _, ok := avail[lp]; ok {
+			return lp, true
+		}
+		compat := "openai-compatible-" + lp
+		if _, ok := avail[compat]; ok {
+			return compat, true
+		}
+		return "", false
+	}
 
 	readyTargets := make([]comboTarget, 0, len(rule.Targets))
 	for _, t := range rule.Targets {
-		if _, exists := avail[strings.ToLower(strings.TrimSpace(t.Provider))]; exists {
-			readyTargets = append(readyTargets, t)
+		if resolved, exists := resolveProvider(t.Provider); exists {
+			rt := t
+			rt.Provider = resolved
+			readyTargets = append(readyTargets, rt)
 		}
 	}
 	if len(readyTargets) == 0 {
@@ -605,7 +688,7 @@ func routeModel(raw []byte) ([]byte, error) {
 			TargetKind:  pluginapi.ModelRouteTargetProvider,
 			Target:      first.Provider,
 			TargetModel: first.Model,
-			Reason:      "omniroute combo " + rule.Name + " (no ready provider, trying primary)",
+			Reason:      "smart-router combo " + rule.Name + " (no ready provider, trying primary)",
 		})
 	}
 
@@ -638,8 +721,28 @@ func routeModel(raw []byte) ([]byte, error) {
 		TargetKind:  pluginapi.ModelRouteTargetProvider,
 		Target:      chosen.Provider,
 		TargetModel: chosen.Model,
-		Reason:      fmt.Sprintf("omniroute combo %s (%s -> %s/%s)", rule.Name, rule.Strategy, chosen.Provider, chosen.Model),
+		Reason:      fmt.Sprintf("smart-router combo %s (%s -> %s/%s)", rule.Name, rule.Strategy, chosen.Provider, chosen.Model),
 	})
+}
+
+func candidateProject(c pluginapi.SchedulerAuthCandidate) string {
+	if c.Attributes != nil {
+		for _, key := range []string{"project_id", "project", "cloudaicompanionProject", "projectId"} {
+			if val, ok := c.Attributes[key]; ok && strings.TrimSpace(val) != "" {
+				return strings.TrimSpace(val)
+			}
+		}
+	}
+	if c.Metadata != nil {
+		for _, key := range []string{"project_id", "project", "cloudaicompanionProject", "projectId"} {
+			if val, ok := c.Metadata[key]; ok {
+				if s, isStr := val.(string); isStr && strings.TrimSpace(s) != "" {
+					return strings.TrimSpace(s)
+				}
+			}
+		}
+	}
+	return ""
 }
 
 func pickAuth(raw []byte) ([]byte, error) {
@@ -653,12 +756,36 @@ func pickAuth(raw []byte) ([]byte, error) {
 
 	cfgMu.RLock()
 	strategy := activeCfg.Strategy
+	strictAG := activeCfg.StrictAntigravityProject
 	cfgMu.RUnlock()
 
 	now := time.Now()
-	statsMu.RLock()
-	healthy := make([]pluginapi.SchedulerAuthCandidate, 0, len(req.Candidates))
+	statsMu.Lock()
+	var candidates []pluginapi.SchedulerAuthCandidate
+	var deferred []pluginapi.SchedulerAuthCandidate
+
+	// Pool parity (#2334): never drain the Antigravity pool. An account whose
+	// stored project is a Google default (or missing) can still recover a real one
+	// at request time via loadCodeAssist/onboardUser, and that requires it to be
+	// selectable. Prefer provisioned accounts and keep the rest as a fallback.
 	for _, c := range req.Candidates {
+		isAG := strings.EqualFold(c.Provider, "antigravity") || strings.Contains(strings.ToLower(c.ID), "antigravity")
+		if isAG && strictAG && isPlaceholderProject(candidateProject(c)) {
+			deferred = append(deferred, c)
+			continue
+		}
+		candidates = append(candidates, c)
+	}
+
+	if len(candidates) == 0 {
+		candidates = append(candidates, deferred...)
+	}
+	if len(candidates) == 0 {
+		candidates = req.Candidates
+	}
+
+	healthy := make([]pluginapi.SchedulerAuthCandidate, 0, len(candidates))
+	for _, c := range candidates {
 		if st := authStats[c.ID]; st != nil && st.CooldownEnd.After(now) {
 			continue
 		}
@@ -666,7 +793,7 @@ func pickAuth(raw []byte) ([]byte, error) {
 	}
 	pool := healthy
 	if len(pool) == 0 {
-		pool = req.Candidates
+		pool = candidates
 	}
 
 	var chosen string
@@ -692,7 +819,7 @@ func pickAuth(raw []byte) ([]byte, error) {
 		idx := rrCursor.Add(1) - 1
 		chosen = pool[idx%uint64(len(pool))].ID
 	}
-	statsMu.RUnlock()
+	statsMu.Unlock()
 
 	return okEnvelope(pluginapi.SchedulerPickResponse{AuthID: chosen, Handled: true})
 }
@@ -1063,6 +1190,98 @@ func sanitizeBody(body []byte, rephrase, guard bool) ([]byte, bool, bool) {
 	return updated, true, injectionFound
 }
 
+// sanitizeAntigravityRequest checks and sanitizes request headers and body for Antigravity upstreams.
+// It strips placeholder project values (aicode-consumers, test-project, project-id)
+// from x-goog-user-project and body fields, purges mismatched client identity headers,
+// and normalizes loadCodeAssist metadata to official numeric protobuf enums.
+func sanitizeAntigravityRequest(headers http.Header, body []byte, model string, metadata map[string]any) (clearHeaders []string, updatedBody []byte, changed bool) {
+	isAntigravity := strings.Contains(strings.ToLower(model), "antigravity")
+	if !isAntigravity && metadata != nil {
+		if prov, _ := metadata["provider"].(string); strings.EqualFold(prov, "antigravity") {
+			isAntigravity = true
+		}
+	}
+	// Body metadata is the strongest signal for loadCodeAssist/onboardUser payloads.
+	if !isAntigravity && len(body) > 0 {
+		var probe map[string]any
+		if json.Unmarshal(body, &probe) == nil {
+			if meta, ok := probe["metadata"].(map[string]any); ok {
+				_, isLoadCodeAssist := meta["ideType"]
+				isAntigravity = isLoadCodeAssist
+			}
+		}
+	}
+	// Also check if any antigravity-specific header or model hint is present.
+	if !isAntigravity && headers != nil {
+		if headers.Get("x-goog-user-project") != "" {
+			isAntigravity = true
+		}
+	}
+
+	if headers != nil {
+		// 1. Quota Project header filtering
+		userProj := headers.Get("x-goog-user-project")
+		if strings.TrimSpace(userProj) != "" && isPlaceholderProject(userProj) {
+			clearHeaders = append(clearHeaders, "x-goog-user-project")
+			changed = true
+		}
+
+		// 2. Client identity headers purge on Antigravity
+		if isAntigravity {
+			for _, h := range absentContentIdentityHeaders {
+				if headers.Get(h) != "" {
+					clearHeaders = append(clearHeaders, h)
+					changed = true
+				}
+			}
+		}
+	}
+
+	// 3. Body sanitization for project placeholders & loadCodeAssist metadata enums
+	if len(body) > 0 {
+		var doc map[string]any
+		if err := json.Unmarshal(body, &doc); err == nil && doc != nil {
+			bodyChanged := false
+			// Check root project field
+			// The body project is retained for Cloud Code's request context. Only
+			// the invalid quota-project header is removed below.
+			// Check loadCodeAssist / onboardUser metadata normalization (Protobuf enums)
+			if meta, ok := doc["metadata"].(map[string]any); ok && isAntigravity {
+				// Normalize to numeric protobuf enum: ideType: 9, platform: 2, pluginType: 2
+				if ide, ok := meta["ideType"]; ok {
+					needsNumeric := false
+					if ideStr, isStr := ide.(string); isStr && strings.EqualFold(ideStr, "ANTIGRAVITY") {
+						needsNumeric = true
+					} else if ideNum, isNum := ide.(float64); !isNum || int(ideNum) != AntigravityIdeTypeEnum {
+						needsNumeric = true
+					}
+					if needsNumeric {
+						meta["ideType"] = AntigravityIdeTypeEnum
+						bodyChanged = true
+					}
+				}
+				if platform, ok := meta["platform"].(float64); !ok || int(platform) != AntigravityPlatformDarwinArm64 {
+					meta["platform"] = AntigravityPlatformDarwinArm64
+					bodyChanged = true
+				}
+				if plugin, ok := meta["pluginType"].(float64); !ok || int(plugin) != AntigravityPluginTypeGeminiEnum {
+					meta["pluginType"] = AntigravityPluginTypeGeminiEnum
+					bodyChanged = true
+				}
+			}
+
+			if bodyChanged {
+				if newBytes, err := json.Marshal(doc); err == nil {
+					updatedBody = newBytes
+					changed = true
+				}
+			}
+		}
+	}
+
+	return clearHeaders, updatedBody, changed
+}
+
 func interceptAfter(raw []byte) ([]byte, error) {
 	var req pluginapi.RequestInterceptRequest
 	if err := json.Unmarshal(raw, &req); err != nil {
@@ -1073,6 +1292,7 @@ func interceptAfter(raw []byte) ([]byte, error) {
 	rephrase := activeCfg.RephraseCodingKeywords
 	guard := activeCfg.PromptInjectionGuard
 	blockInj := activeCfg.BlockPromptInjection
+	stripAG := activeCfg.StripAntigravityHeaders
 	cfgMu.RUnlock()
 
 	if cloak {
@@ -1081,18 +1301,48 @@ func interceptAfter(raw []byte) ([]byte, error) {
 			opencodeCloaked.Add(1)
 		}
 	}
-	updated, changed, inj := sanitizeBody(req.Body, rephrase, guard)
+
+	var clearHeaders []string
+	currentBody := req.Body
+	overallChanged := false
+
+	if stripAG {
+		agClear, agBody, agChanged := sanitizeAntigravityRequest(req.Headers, req.Body, req.Model, req.Metadata)
+		if len(agClear) > 0 {
+			clearHeaders = append(clearHeaders, agClear...)
+		}
+		if agChanged {
+			overallChanged = true
+			if len(agBody) > 0 {
+				currentBody = agBody
+			}
+		}
+	}
+
+	updated, changed, inj := sanitizeBody(currentBody, rephrase, guard)
 	if inj && blockInj {
 		return okEnvelope(pluginapi.RequestInterceptResponse{
 			Terminate:    true,
 			StatusCode:   http.StatusBadRequest,
-			ResponseBody: []byte(`{"error":{"message":"blocked by omniroute-router prompt injection guard","type":"invalid_request_error"}}`),
+			ResponseBody: []byte(`{"error":{"message":"blocked by cpa-smart-router prompt injection guard","type":"invalid_request_error"}}`),
 		})
 	}
-	if !changed {
+	if changed {
+		overallChanged = true
+		currentBody = updated
+	}
+
+	if !overallChanged && len(clearHeaders) == 0 {
 		return okEnvelope(pluginapi.RequestInterceptResponse{})
 	}
-	return okEnvelope(pluginapi.RequestInterceptResponse{Body: updated})
+
+	resp := pluginapi.RequestInterceptResponse{
+		ClearHeaders: clearHeaders,
+	}
+	if overallChanged && len(currentBody) > 0 {
+		resp.Body = currentBody
+	}
+	return okEnvelope(resp)
 }
 
 func normalizeRequest(raw []byte) ([]byte, error) {
@@ -1104,15 +1354,25 @@ func normalizeRequest(raw []byte) ([]byte, error) {
 	cloak := activeCfg.OpencodeCloak
 	rephrase := activeCfg.RephraseCodingKeywords
 	guard := activeCfg.PromptInjectionGuard
+	stripAG := activeCfg.StripAntigravityHeaders
 	cfgMu.RUnlock()
 
-	if cloak && len(req.Body) > 0 {
-		lower := strings.ToLower(string(req.Body[:min(len(req.Body), 2048)]))
+	currentBody := req.Body
+	if cloak && len(currentBody) > 0 {
+		lower := strings.ToLower(string(currentBody[:min(len(currentBody), 2048)]))
 		if strings.Contains(lower, "opencode") {
 			opencodeCloaked.Add(1)
 		}
 	}
-	updated, _, _ := sanitizeBody(req.Body, rephrase, guard)
+
+	if stripAG && len(currentBody) > 0 {
+		_, agBody, agChanged := sanitizeAntigravityRequest(nil, currentBody, req.Model, nil)
+		if agChanged && len(agBody) > 0 {
+			currentBody = agBody
+		}
+	}
+
+	updated, _, _ := sanitizeBody(currentBody, rephrase, guard)
 	return okEnvelope(pluginapi.PayloadResponse{Body: updated})
 }
 
@@ -1297,7 +1557,7 @@ func handleManagement(raw []byte) ([]byte, error) {
 <html>
 <head>
 <meta charset="utf-8">
-<title>OmniRoute Unified Router</title>
+<title>CPA Smart Router</title>
 <style>
   body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: #0f172a; color: #e2e8f0; margin: 24px; }
   h1, h2 { color: #f8fafc; }
@@ -1312,7 +1572,7 @@ func handleManagement(raw []byte) ([]byte, error) {
 </style>
 </head>
 <body>
-  <h1>OmniRoute Unified Router (v0.5.0)</h1>
+  <h1>CPA Smart Router (v0.5.0)</h1>
   <a class="btn" href="?action=reset">Reset Cooldowns &amp; Failures</a>
   <div class="cards">
     <div class="card"><div class="label">Scheduler</div><div class="value">%s</div></div>

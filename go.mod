@@ -1,4 +1,4 @@
-module github.com/benzntech/cliproxy-omniroute-router
+module github.com/benzntech/cpa-smart-router
 
 go 1.26.0
 

@@ -93,11 +93,11 @@ jobs:
           $env:GOARCH = '${{ matrix.goarch }}'
           if ('${{ matrix.cc }}' -ne '') { $env:CC = '${{ matrix.cc }}' }
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          $bin = "dist/omniroute-router.${{ matrix.ext }}"
+          $bin = "dist/cpa-smart-router.${{ matrix.ext }}"
           go build -trimpath -ldflags="-s -w" -buildmode=c-shared -o $bin .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Remove-Item -Force -ErrorAction SilentlyContinue "dist/omniroute-router.h"
-          $zip = "dist/omniroute-router_${version}_${{ matrix.goos }}_${{ matrix.goarch }}.zip"
+          Remove-Item -Force -ErrorAction SilentlyContinue "dist/cpa-smart-router.h"
+          $zip = "dist/cpa-smart-router_${version}_${{ matrix.goos }}_${{ matrix.goarch }}.zip"
           Compress-Archive -Path $bin -DestinationPath $zip -Force
           Remove-Item -Force $bin
 
@@ -133,4 +133,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = if ('${{ github.event_name }}' -eq 'workflow_dispatch') { '${{ inputs.tag }}' } else { '${{ github.ref_name }}' }
-          gh release create $tag release-assets/*.zip release-assets/checksums.txt --title "OmniRoute Router $tag" --notes "Native CLIProxyAPI / cliproxy-rs plugin release for $tag." --latest
+          gh release create $tag release-assets/*.zip release-assets/checksums.txt --title "CPA Smart Router $tag" --notes "Native CLIProxyAPI / cliproxy-rs plugin release for $tag." --latest
